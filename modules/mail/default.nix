@@ -83,7 +83,7 @@ in
     systemName = "WCBRpar";
 
     # enableSubmission = true;
-    enableImap = true;  
+    listeners.imap.enable = true;
 
     # Certificados SSL via ACME (Gerenciados pelo Traefik e exportados pelo Dumper)
     x509 = { 

@@ -44,61 +44,71 @@ in
     };
 
     traefik = lib.mkIf (hostName == "galactica") {
-      routers = {
-        NS-WPR = {
-          rule = "Host(`talk.wcbrpar.com`)";
-          service = "nextcloud-signaling-service";
-          tls.certResolver = "cloudflare";
+      dynamicConfigOptions = {
+        http = {      
+          routers = {
+            NS-WPR = {
+              rule = "Host(`talk.wcbrpar.com`)";
+              service = "nextcloud-signaling-service";
+              tls.certResolver = "cloudflare";
+            };
+          };
+          services.nextcloud-signaling-service.loadBalancer.servers = [
+            { url = "http://127.0.0.1:8062"; }
+          ];
         };
       };
-      services.nextcloud-signaling-service.loadBalancer.servers = [
-        { url = "http://galactica.wcbrpar.com:8062"; }
-      ];
     };
 
   };
+  
+  users.users.nextcloud-spreed-signaling = {};
+  users.users.nextcloud-spreed-signaling.isSystemUser = true;
+  users.users.nextcloud-spreed-signaling.group = "nextcloud-spreed-signaling";
+  users.groups.nextcloud-spreed-signaling = {};
+  users.users.nextcloud-spreed-signaling.extraGroups = [ "office" ];
 
   age.secrets = {
     nextcloud-signaling-backends-secret = {
       file = ../../secrets/nextcloudSignalingBackendsSecret.age;
       owner = "nextcloud";
       group = "office";
-      mode = "650";
+      mode = "440";
     };
 
     nextcloud-signaling-sessions-hashkey = {
       file = ../../secrets/nextcloudSignalingSessionsHashkey.age;
       owner = "nextcloud";
       group = "office";
-      mode = "650";
+      mode = "440";
     };
 
     nextcloud-signaling-sessions-blockkey = {
       file = ../../secrets/nextcloudSignalingSessionsBlockkey.age;
       owner = "nextcloud";
       group = "office";
-      mode = "650";
+      mode = "440";
     };
 
     nextcloud-signaling-clients-secret = {
       file = ../../secrets/nextcloudSignalingClientsSecret.age;
       owner = "nextcloud";
       group = "office";
-      mode = "650";
+      mode = "440";
     };
 
     nextcloud-signaling-turn-apikey = {
       file = ../../secrets/nextcloudSignalingTurnApikey.age;
       owner = "nextcloud";
       group = "office";
-      mode = "650";
+      mode = "440";
     };
 
     nextcloud-signaling-turn-secret = {
       file = ../../secrets/nextcloudSignalingTurnSecret.age;
       owner = "nextcloud";
       group = "office";
-      mode = "650";
+      mode = "440";
     };
   };
 

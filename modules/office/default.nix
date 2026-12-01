@@ -268,7 +268,8 @@
 
         onlyoffice = {
           "documentserver_url" = "https://office.wcbrpar.com/"; # URL pública acessível pelo navegador
-          "documentserver_internal_url" = "http://localhost:8008/"; # URL interna para validação server-to-server
+          "documentserver_internal_url" = "http://pegasus.wcbrpar.com:8008/"; # URL interna para validação server-to-server
+
           "jwt_secret" = config.age.secrets.onlyoffice-jwt-secret.path;
         };
 
@@ -280,6 +281,7 @@
         mail_smtpauth = false;
         mail_from_address = "cloud";
         mail_domain = "wcbrpar.com";
+        mail_smtpdebug = false;
 
 
         # Configurações OIDC
@@ -346,21 +348,41 @@
 
     };
 
-     # nginx = lib.mkIf (hostName == "pegasus") {
-     #  virtualHosts."cloud.wcbrpar.com".serverAliases = [
-     #    "cloud.redcom.digital"
-     #    "cloud.walcor.com.br"
-     #    "cloud.wqueiroz.adv.br"
-     #  ];
-     # };
-
+    nginx = lib.mkIf (hostName == "pegasus") {
+      appendHttpConfig = ''
+        map $http_x_forwarded_proto $oo_forwarded_proto {
+          ~*https https;
+          ~*http  https;
+          ""      https;
+          default https;
+        }
+      '';
+      virtualHosts = {
+        "cloud.wcbrpar.com" = {
+          serverAliases = [ "cloud.redcom.digital" "cloud.walcor.com.br" "cloud.wqueiroz.adv.br" ];
+        };
+        "office.wcbrpar.com" = {
+          serverName = "office.wcbrpar.com";
+          serverAliases = [ "office.redcom.digital" "office.walcor.com.br" "office.wqueiroz.adv.br" ];
+          listen = [ { addr = "0.0.0.0"; port = 8066; } ];
+          extraConfig = ''
+            absolute_redirect off;
+            more_clear_headers "X-Frame-Options";
+            more_set_headers "Content-Security-Policy: frame-ancestors 'self' https://cloud.wcbrpar.com https://cloud.redcom.digital https://cloud.walcor.com.br https://cloud.wqueiroz.adv.br;";
+            proxy_set_header X-Forwarded-Proto $oo_forwarded_proto;
+          '';
+        };
+      };
+    };
 
     onlyoffice = lib.mkIf ( hostName == "pegasus" ) {
 
       enable = true;
       hostname = "office.wcbrpar.com";
-      port = 8008;
+      port = 8008; #porta do serviço
       loglevel = "DEBUG";
+
+      postgresName = "oodb-wcbrpar";
 
       allowLocalConnections = true;
       rabbitmqUrl = "amqp://guest:guest@cloud.wcbrpar.com:5672";
@@ -368,6 +390,8 @@
       securityNonceFile = config.age.secrets.onlyoffice-security-nonce.path;
 
       wopi = true;
+
+
     };
 
 
@@ -404,7 +428,7 @@
             };
             onlyoffice-service = {
               loadBalancer = {
-                servers = [{url = "http://pegasus.wcbrpar.com:8008";}];
+                servers = [{url = "http://pegasus.wcbrpar.com:8066";}];
                 passHostHeader = true;
                 healthCheck = {
                   path = "/healthcheck/";
@@ -428,10 +452,6 @@
               headers = {
                 customRequestHeaders = {
                   X-Forwarded-Proto = "https";
-                  # X-Forwarded-Host = "office.wcbrpar.com";
-                  # X-Forwarded-Prefix = "";
-                  # X-Real-IP = "";
-                  # X-Forwarded-For = "";
                 };
                 hostsProxyHeaders = [ "X-Forwarded-Host" ];
                 sslRedirect = false;
@@ -441,18 +461,6 @@
         };
       };
     };
-
-    # onlyoffice.workspace = lib.mkIf (config.networking.hostName == "pegasus") {
-    #   enable = true;
-    #   domain = "office.wcbrpar.com";
-    #   enableBackup = true; # Ativa backups automáticos do MySQL e PostgreSQL
-    # };
-
-    # nginx.virtualHosts."office.wcbrpar.com" = lib.mkIf (config.networking.hostName == "pegasus") {
-    #   extraConfig = ''
-    #     absolute_redirect off;
-    #   '';
-    # };
   };
 
   fonts.fontDir = lib.mkIf (config.networking.hostName == "pegasus") { 
