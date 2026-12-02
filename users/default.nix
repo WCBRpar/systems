@@ -4,6 +4,9 @@ let
   identityIds = import ./identity-ids.nix;
 in
 {
+  # Identidades web (Kanidm), sem criar contas ou grupos POSIX locais.
+  imports = [ ./web-accounts.nix ];
+
   security.sudo.wheelNeedsPassword = false;
   security.sudo.extraConfig = "Defaults env_keep += SSH_AUTH_SOCK";
 

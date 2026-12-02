@@ -100,6 +100,7 @@ in
       };
       "carolina@wcbrpar.com" = {
         hashedPasswordFile = config.age.secrets.mail-carolina-password.path;
+        aliases = [ "carolina@walcor.com.br" "carolina@redcom.digital" ];
       };
     };
 

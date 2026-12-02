@@ -315,7 +315,7 @@ in
         after = [ "traefik.service" "traefik-certs-dumper.service" "systemd-tmpfiles-resetup.service" ];
         requires = [ "traefik-certs-dumper.service" ];
       };
-      kanidm-mail-sender = {
+      kanidm-mail-sender = lib.mkIf ( hostName == "galactica" ) {
         description = "Kanidm Mail Sender";
         after = [ "network.target" "kanidm.service" ];
         wantedBy = [ "multi-user.target" ];
