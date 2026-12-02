@@ -1,200 +1,128 @@
-# WCBRpar Systems - NixOS Configuration Repository
+# WCBRpar Systems — configuração NixOS
 
-## 📋 Visão Geral
+Repositório de configuração da infraestrutura WCBRpar, baseada em **Nix Flakes**. Os servidores e a workstation NixOS usam Comin para acompanhar a configuração; o dispositivo Android é gerenciado separadamente com Nix-on-Droid.
 
-Este repositório contém a configuração completa de infraestrutura NixOS da WCBRpar, gerenciando servidores e workstations através de **Nix Flakes** com implantação automática via **Comin**. A infraestrutura atual é composta por três servidores hospedados na vpsfree.cz, além de estações de trabalho e dispositivos móveis.
+> Este README descreve o que está declarado no repositório em 1º de dezembro de 2026. A presença de uma configuração não comprova que um serviço esteja saudável ou acessível na rede.
 
-### Arquitetura
+## Estrutura do repositório
 
-```
+```text
 systems/
-├── flake.nix              # Entry point - Define inputs e outputs
-├── configuration.nix      # Configuração base comum a todos os sistemas
-├── vpsadminos.nix         # Compatibilidade com containers vpsAdminOS
-├── hosts/                 # Configurações específicas de servidores
-│   ├── default.nix        # Definição dos hosts (galactica, pegasus, yashuman)
-│   ├── galactica.nix
-│   ├── pegasus.nix
-│   └── yashuman.nix
-├── workstations/          # Configurações de estações de trabalho
-│   ├── common.nix
-│   ├── default.nix
-│   ├── t800.nix
-│   ├── t101.nix
-│   └── redpad002.nix      # Configuração Nix-on-Droid
-├── modules/               # Módulos NixOS reutilizáveis
-│   ├── acme/              # Certificados SSL/TLS (via Traefik)
-│   ├── agenix/            # Gerenciamento de secrets
-│   ├── crm/               # Sistema CRM (Odoo)
-│   ├── dns/               # Servidor DNS
-│   ├── editor/            # Editores de texto
-│   ├── filesharing/       # Compartilhamento NFS
-│   ├── home-manager/      # Gestão de ambientes usuário
-│   ├── iam/               # Identity & Access Management (Kanidm)
-│   ├── llm/               # Large Language Models
-│   ├── mail/              # Servidor de e-mail e agenda (Radicale)
-│   ├── monitoring/        # Monitoramento (Grafana, Prometheus, Loki)
-│   ├── reverse-proxy/     # Proxy reverso (Traefik)
-│   ├── social/            # Mastodon federado (social.redcom.digital)
-│   ├── terminal/          # Configurações de terminal
-│   ├── webserving/        # Servidores web (Nginx)
-│   └── websites/          # Sites hospedados e rotas Traefik
-├── networking/            # Configurações de rede (ZeroTier, Firewall, SSH)
-├── storage/               # Configurações de armazenamento (NFS)
-├── users/                 # Gestão de usuários
-├── secrets/               # Secrets criptografadas com age
-│   ├── secrets.nix        # Definição de recipients por secret
-│   ├── rekey.nix          # Configuração para rekey automático
-│   └── *.age              # Secrets criptografadas
-├── npins/                 # Pinning de dependências externas
-└── rekey.sh               # Script de re-criptografia de secrets
+├── flake.nix                 # Inputs, builders e outputs declarados
+├── configuration.nix         # Base comum dos sistemas NixOS
+├── hosts/default.nix         # Identidade, IP ZeroTier e chave pública dos servidores
+├── workstations/             # Configurações t800, t101 e redpad002
+├── modules/default.nix       # Composição dos módulos NixOS carregados
+├── modules/                  # Módulos de serviços reutilizáveis
+├── networking/default.nix    # Rede, ZeroTier, firewall e SSH dos servidores
+├── storage/default.nix       # Mount NFS em /nas-data
+├── users/                    # Usuários e IDs de identidade
+├── secrets/                  # Secrets age criptografadas e configuração de rekey
+├── npins/                    # Fontes pinadas para npins
+└── rekey.sh                  # Utilitário de re-encriptação com agenix-rekey
 ```
 
-## 🖥️ Hosts Configurados
+## Sistemas e outputs declarados
 
-Os nomes dos hosts seguem o esquema **Battlestar Galactica** [1].
+Os endereços da tabela são os IPs internos registrados em `hosts/default.nix`; identificadores externos, endereços públicos e inventário da VPS devem ser confirmados nos registros operacionais do provedor.
 
-### Servidores (vpsfree.cz)
+| Sistema | Tipo/output da flake | IP ZeroTier | Funções configuradas no código |
+|---|---|---:|---|
+| `galactica` | NixOS (`nixosConfigurations`) | `192.168.13.10` | Kanidm/IAM, Traefik, e-mail e proxy de serviços |
+| `pegasus` | NixOS (`nixosConfigurations`) | `192.168.13.20` | Odoo/CRM, Nextcloud, OnlyOffice e serviços web |
+| `yashuman` | NixOS (`nixosConfigurations`) | `192.168.13.130` | Servidor NFS; exportações definidas no módulo de compartilhamento |
+| `t800` | NixOS workstation (`nixosConfigurations`) | — | Configuração de workstation declarada na flake |
+| `redpad002` | Nix-on-Droid (`nixOnDroidConfigurations`) | — | Ambiente Android/Termux com ferramentas de administração |
 
-| Host | Função | IP Interno (ZeroTier) | IP Externo | HostID | VPS ID |
-|------|--------|-----------------------|------------|--------|--------|
-| **galactica** | Servidor principal (IAM, Proxy, Mail, Monitoramento) | 192.168.13.10 | 37.205.8.86 | 13960a97 | 27116 |
-| **pegasus** | Servidor secundário (Websites, CRM) | 192.168.13.20 | 37.205.14.63 | 8bf0dda5 | 27447 |
-| **yashuman** | Servidor terciário (NFS Server) | 192.168.13.130 | 37.205.14.75 | e491eb5c | 27687 |
+`workstations/t101.nix` existe, mas `t101` **não** está declarado como output nesta flake; portanto, não use `.#t101` até que o output seja adicionado e validado. `redpad002` não é uma configuração NixOS e não deve ser implantado com `nixos-rebuild`.
 
-### Workstations e Dispositivos
+## Módulos carregados
 
-| Host | Tipo | Usuário | Status |
-|------|------|---------|--------|
-| **t800** | Workstation | caroles | ✅ Ativo |
-| **t101** | Workstation | - | ⏳ Em configuração |
-| **redpad002** | Nix-on-Droid | wjjunyor | ✅ Ativo |
+A composição base em `modules/default.nix` importa ACME, agenix, DNS, CRM, editor, compartilhamento de arquivos, Home Manager, IAM, mail, office, reverse proxy, terminal, webserving e websites. As definições de serviços podem ser condicionadas ao hostname; consulte cada módulo para saber em qual host são ativadas.
 
-## 🚀 Quick Start
+Os módulos `gitsync`, `llm`, `meeting`, `monitoring`, `n8n` e `social` estão presentes no repositório, mas **não** são importados pela composição base atual. O arquivo `modules/mail/agenda.nix` existe, porém não é importado por `modules/mail/default.nix`; não o trate como parte ativa da configuração sem confirmar uma mudança de imports.
 
-### Pré-requisitos
+## Dependências locais da flake
 
-- NixOS com flakes habilitados
-- Chave SSH registrada nos recipients das secrets
-- Acesso ao repositório GitHub: `WCBRpar/systems`
+Clonar apenas este repositório não garante uma avaliação reproduzível. No `flake.nix`, os inputs `nixpkgs` e `nixos-home-manager` apontam para caminhos locais sob `/nas-data/shared/DEV/nixOS/`. O `nixpkgs` local corresponde ao checkout indicado pelo projeto como espelho de `WCBRpar/nixpkgs`.
 
-### Primeiro Deploy
+Antes de avaliar ou construir, confirme que esses caminhos existem e contêm as versões pretendidas. Em outra máquina, prepare os checkouts nos caminhos esperados ou altere os inputs para fontes acessíveis nessa máquina e atualize/teste o `flake.lock` em uma alteração separada.
+
+## Avaliação e implantação
+
+Exemplo de preparação e validação num ambiente com os inputs locais disponíveis:
 
 ```bash
-# Clonar o repositório
 git clone git@github.com:WCBRpar/systems.git
 cd systems
+nix flake show
+nix flake check
+```
 
-# Build e deploy local (se estiver no host)
-sudo nixos-rebuild switch --flake .#<hostname> --impure
+Para compilar um output NixOS sem ativá-lo:
 
-# Build e deploy remoto
+```bash
+nix build .#nixosConfigurations.galactica.config.system.build.toplevel --no-link
+```
+
+Para ativar uma configuração NixOS localmente, substitua o hostname pelo output adequado:
+
+```bash
+sudo nixos-rebuild switch --flake .#galactica
+```
+
+O SSH da configuração de servidor limita os usuários permitidos a `wjjunyor` e escuta no IP configurado da interface ZeroTier. Um exemplo de implantação remota — somente quando a máquina de administração tiver rota e acesso SSH válidos — é:
+
+```bash
 sudo nixos-rebuild switch \
-  --target-host root@<hostname>.wcbrpar.com \
-  --flake .#<hostname> \
-  --impure
+  --target-host wjjunyor@<host-ou-ip-alcançável> \
+  --flake .#pegasus
 ```
 
-### Deploy com Comin (Automático)
+Não use `root@...` como padrão: isso não corresponde ao `AllowUsers` atualmente configurado. Confirme também o estado do acesso e da chave `known_hosts` antes de aplicar uma mudança de rede ou de chave SSH.
 
-O Comin está configurado para sincronizar automaticamente a cada 60 segundos:
+Para o dispositivo Android, use a ferramenta Nix-on-Droid e o output próprio, não `nixos-rebuild`:
 
 ```bash
-# Verificar status do Comin
+nix-on-droid switch --flake .#redpad002
+```
+
+Os comandos acima documentam os outputs e opções no código, mas não foram executados neste ambiente; a avaliação requer os inputs locais da flake e as ferramentas correspondentes instaladas.
+
+## Comin
+
+A configuração da flake habilita Comin para os três servidores e para `t800`, com período de polling de 60 segundos. Os servidores usam o remoto Git SSH; a workstation usa HTTPS. O output Android `redpad002` não é configurado com Comin.
+
+Comandos de observação no sistema que executa Comin:
+
+```bash
 systemctl status comin
-
-# Logs do Comin
 journalctl -u comin -f
-
-# Forçar sync manual
-comin pull
 ```
 
-## 🔐 Gerenciamento de Secrets
+## Secrets e chaves de host
 
-As secrets são criptografadas usando **age** e gerenciadas pelo **agenix** com suporte a rekey automático via **agenix-rekey**.
+As secrets da aplicação e chaves de host são armazenadas criptografadas com age/agenix. Não coloque valores descriptografados, chaves privadas ou conteúdo de secrets em commits, logs ou documentação. Consulte [o guia de chaves SSH e rekey](docs/SSH_HOST_KEYS_SETUP.md) antes de alterar recipients ou chaves.
 
-### Estrutura de Secrets
-
-```
-secrets/
-├── default.age                    # Secret padrão
-├── cloudflareApiKey.age           # API Key para DNS Challenge (Traefik)
-├── kanidmIdmAdminPassword.age     # Senha admin do Kanidm
-├── grafanaSecurityKey.age         # Chave de segurança do Grafana
-├── odooDatabaseKey.age            # Chave do banco de dados Odoo
-├── mailWalterPassword.age         # Senha do e-mail principal
-└── host-{hostname}-key.age        # Chaves privadas SSH de cada host
-```
-
-### Rekey de Hosts
-
-Quando um host é reinstalado ou sua chave SSH muda:
+O utilitário do repositório aceita um hostname opcional:
 
 ```bash
-# Rekey de um host específico
 ./rekey.sh pegasus
-
-# Rekey de todos os hosts
-./rekey.sh
-
-# Commit e deploy
-git add secrets/*.age
-git commit -m "chore: rekey secrets"
-git push
 ```
 
-## 📦 Módulos Ativos
+Revise cuidadosamente os nomes dos arquivos criptografados que mudaram antes de adicioná-los ao Git. O script chama `nix run github:oddlama/agenix-rekey`; confirme a origem/versão da ferramenta e a configuração de recipients antes de executar uma operação de rekey.
 
-A infraestrutura é composta por diversos módulos, sendo os principais:
+## Documentação relacionada
 
-| Módulo | Descrição | Localização |
-|--------|-----------|-------------|
-| **iam** | Identity & Access Management via Kanidm (SSO, LDAP) | `modules/iam/` |
-| **reverse-proxy** | Traefik com integração OIDC (Kanidm) e Cloudflare ACME | `modules/reverse-proxy/` |
-| **monitoring** | Grafana, Prometheus e Loki com SSO | `modules/monitoring/` |
-| **mail** | Servidor de e-mail completo (Postfix/Dovecot) e Agenda (Radicale) | `modules/mail/` |
-| **filesharing** | Servidor e cliente NFS | `modules/filesharing/` |
-| **crm** | Sistema CRM baseado em Odoo | `modules/crm/` |
-| **social** | Mastodon federado; `s.redcom.digital` redireciona ao domínio canônico | `modules/social/` |
-| **websites** | Sites e aplicações web roteados via Traefik | `modules/websites/` |
+- [Integração Kanidm + Traefik](docs/KANIDM_TRAEFIK_INTEGRATION.md)
+- [Chaves SSH de host e rekey](docs/SSH_HOST_KEYS_SETUP.md)
 
-*Nota: Módulos como `gitsync`, `meeting`, `n8n` e `office` estão presentes no repositório, mas atualmente desativados.*
+## Referências
 
-## 🌐 Rede e Armazenamento
-
-### Networking
-
-Configurações de rede centralizadas em `networking/default.nix`:
-- **ZeroTier**: Rede privada virtual (192.168.13.0/24) interligando todos os hosts.
-- **Firewall**: Regras restritivas confiando na interface ZeroTier (`ztc25hlssg`) e `venet0`.
-- **SSH**: Escuta restrita ao IP interno ZeroTier, com chaves de host gerenciadas via agenix.
-
-### Storage
-
-Configurações de armazenamento em `storage/default.nix` e `modules/filesharing/default.nix`:
-- **NFS**: O host `yashuman` atua como servidor NFS, exportando `/nas-data/home` e `/nas-data/shared` para a rede ZeroTier.
-
-## 👥 Usuários e Autenticação
-
-A gestão de usuários é híbrida:
-- **Local**: Definidos em `users/default.nix` (root, wjjunyor, caroles).
-- **Centralizada (IAM)**: O Kanidm (`galactica`) provê autenticação SSO (OIDC) para serviços web (Traefik Dashboard, Grafana, Radicale) e LDAP para o servidor de e-mail.
-
-## 🔄 Fluxo de Trabalho CI/CD
-
-1. **Desenvolvimento Local**: Teste mudanças com `nix flake check`.
-2. **Commit e Push**: Envie as alterações para a branch `main`.
-3. **Sincronização Automática**: O Comin detecta as mudanças e aplica via `nixos-rebuild switch` em cada host.
-
-## 📚 Referências
-
-1. [Naming Schemes - Battlestar Galactica](https://namingschemes.com/Battlestar_Galactica)
-2. [NixOS Manual](https://nixos.org/manual/nixos/stable/)
-3. [Agenix](https://github.com/ryantm/agenix)
-4. [Comin](https://github.com/nlewo/comin)
-
----
-
-**Última atualização**: Junho de 2026
-**Maintainers**: WCBRpar DevOps Team (Walter Queiroz)
+- [Repositório de sistemas](https://github.com/WCBRpar/systems)
+- [Espelho nixpkgs do projeto](https://github.com/WCBRpar/nixpkgs)
+- [Manual NixOS](https://nixos.org/manual/nixos/stable/)
+- [agenix](https://github.com/ryantm/agenix)
+- [agenix-rekey](https://github.com/oddlama/agenix-rekey)
+- [Comin](https://github.com/nlewo/comin)
+- [Nix-on-Droid](https://github.com/nix-community/nix-on-droid)

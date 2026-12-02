@@ -1,216 +1,68 @@
-# Integração Kanidm + Traefik para Autenticação Web
+# Integração Kanidm + Traefik para o dashboard
 
-## Visão Geral
+Este documento descreve a configuração declarada no repositório para proteger o dashboard do Traefik com Kanidm. Não é uma verificação de disponibilidade dos endpoints públicos.
 
-Esta documentação descreve a implementação de autenticação via Kanidm (IdP) para aplicações web protegidas pelo Traefik usando o plugin `traefik-oidc-auth`.
+## Onde a configuração está
 
-## Arquitetura
+- Kanidm e proxy de entrada: `modules/iam/default.nix`.
+- Traefik, plugin OIDC e cliente OAuth2: `modules/reverse-proxy/default.nix`.
+- Os serviços e routers principais são condicionados ao host `galactica`.
 
-```
-┌─────────────┐     ┌─────────────┐     ┌─────────────┐
-│   Usuário   │────▶│   Traefik   │────▶│  Aplicação  │
-│             │     │  (Reverse   │     │  Backend    │
-│             │◀────│   Proxy)    │◀────│             │
-└─────────────┘     └──────┬──────┘     └─────────────┘
-                           │
-                           │ OIDC
-                           ▼
-                    ┌─────────────┐
-                    │   Kanidm    │
-                    │   (IdP)     │
-                    └─────────────┘
-```
+A composição base importa os módulos IAM e reverse proxy. O Kanidm está configurado com `bindaddress = "0.0.0.0:8443"` e `ldapbindaddress = "0.0.0.0:636"`, certificados indicados por `tls_chain`/`tls_key` e origem `https://iam.wcbrpar.com`. Não o descreva como bind apenas em localhost.
 
-## Componentes Principais
+O router do Traefik envia o tráfego IAM para `https://galactica.wcbrpar.com:8443`. O transporte `kanidm-backend` configura `insecureSkipVerify = true`; isto desativa a verificação do certificado TLS do backend. Trate essa opção como decisão de confiança interna e reveja-a se mudar a topologia ou os certificados. As regras no módulo IAM permitem as portas TCP 8443 e 636 em `galactica`; Traefik abre 80 e 443.
 
-### 1. Módulo IAM (`modules/iam/default.nix`)
+## OIDC do dashboard Traefik
 
-Configura o servidor Kanidm com:
-- **Servidor OAuth2/OpenID Connect** rodando em `127.0.0.1:8443` (sem TLS direto)
-- **Proxy reverso via Traefik** para expor `iam.wcbrpar.com` com TLS
-- **Cliente OAuth2 "traefik-dashboard"** para autenticação do dashboard
-- **Grupo "traefik_dashboard_access"** para controle de acesso baseado em grupos
+O router `traefik.wcbrpar.com` aponta para `api@internal` e aplica os middlewares de redirecionamento do dashboard e `oidc-auth`. A configuração atual declara:
 
-#### Mudanças Importantes:
-- ✅ Bind em localhost apenas (segurança)
-- ✅ TLS gerenciado pelo Traefik (não pelo Kanidm)
-- ✅ Cliente OAuth2 confidencial (requer client secret)
-- ✅ Mapeamento de grupos para autorização
+| Item | Valor configurado |
+|---|---|
+| Cliente Kanidm | `traefik-dashboard` |
+| Tipo de cliente | Público (`public = true`) |
+| PKCE | Habilitado (`UsePkce = true`) |
+| Provider URL | `https://iam.wcbrpar.com/oauth2/openid/traefik-dashboard/` |
+| Escopos | `openid`, `profile`, `email`, `groups` |
+| Callback no cliente | `https://traefik.wcbrpar.com/oauth2/callback` e `https://traefik.wcbrpar.com/oidc/callback` |
+| Claims de grupos aceitas | `admins@wcbrpar.com` ou `admin-tools@wcbrpar.com` |
 
-### 2. Módulo Reverse Proxy (`modules/reverse-proxy/default.nix`)
+O plugin usa os mapeamentos de claims `mail_primary`, `displayname` e `groups`, além de encaminhar os cabeçalhos de usuário, grupos e e-mail. A autorização não usa o grupo antigo `traefik_dashboard_access` indicado por versões anteriores deste guia.
 
-Configura o Traefik com:
-- **Plugin traefik-oidc-auth** v0.18.0 para autenticação OIDC
-- **Middleware oidc-auth** aplicando autenticação ao dashboard
-- **Validação de grupo** exigindo pertencimento ao grupo `traefik_dashboard_access`
-- **Injeção de headers** com informações do usuário autenticado
+Como o cliente está declarado como **público com PKCE**, este fluxo não depende de um client secret confidencial. Não crie nem procure `secrets/kanidmTraefikSecret.age`: esse arquivo não está referenciado pelas configurações atuais do IAM/Traefik.
 
-#### Configuração do Middleware OIDC:
-```nix
-"oidc-auth" = {
-  plugin = {
-    "traefik-oidc-auth" = {
-      SessionCookieName = "_oauth2_proxy";
-      OauthStartPath = "/oauth2/start";
-      OauthCallbackPath = "/oauth2/callback";
-      
-      Scopes = [ "openid" "profile" "email" "groups" ];
-      
-      Provider = {
-        Url = "https://iam.wcbrpar.com/oauth2/openid/traefik-dashboard/.well-known/openid-configuration";
-        ClientId = "traefik-dashboard";
-        UsePkce = false; # Cliente confidencial não precisa PKCE
-      };
-      
-      Authorization = {
-        Groups = [ "traefik_dashboard_access" ];
-      };
-    };
-  };
-};
-```
+## Fluxo de acesso
 
-## Fluxo de Autenticação
+1. O usuário abre `https://traefik.wcbrpar.com` e o router redireciona a raiz para `/dashboard/`.
+2. O middleware OIDC inicia a autenticação pelo Kanidm se não houver sessão.
+3. O Kanidm autentica o usuário e devolve o callback configurado.
+4. O plugin verifica a resposta OIDC e os grupos autorizados.
+5. A autorização exige uma das claims/grupos listados acima.
 
-1. **Acesso Inicial**: Usuário acessa `https://traefik.wcbrpar.com`
-2. **Redirecionamento**: Traefik detecta ausência de sessão e redireciona para `/oauth2/start`
-3. **Auth Request**: Plugin redireciona para Kanidm com parâmetros OAuth2
-4. **Login**: Usuário autentica no Kanidm (via proxy Traefik em `iam.wcbrpar.com`)
-5. **Callback**: Kanidm redireciona para `/oauth2/callback` com authorization code
-6. **Token Exchange**: Plugin troca code por tokens (usando client secret)
-7. **Validação**: Plugin valida ID token e verifica grupos do usuário
-8. **Acesso Concedido**: Se usuário pertence ao grupo `traefik_dashboard_access`, acesso é liberado
+## Verificação e diagnóstico
 
-## Segredos Necessários
+Antes de implantar uma alteração, verifique a configuração Nix e construa o output afetado num ambiente que possua os inputs locais:
 
-### 1. Cloudflare API Key
-```
-secrets/cloudflareApiKey.age
-```
-Usado para emissão de certificados TLS via DNS challenge.
-
-### 2. Kanidm Client Secret
-```
-secrets/kanidmTraefikSecret.age
-```
-Client secret do OAuth2 para o cliente `traefik-dashboard`.
-
-**Como gerar:**
 ```bash
-# Após provisionar o Kanidm, gere o secret:
-kanidm system oauth2 show-secret traefik-dashboard -D admin
-
-# Crie o segredo age:
-echo "<client-secret>" | age -o secrets/kanidmTraefikSecret.age -R recipients.age
+nix flake check
+nix build .#nixosConfigurations.galactica.config.system.build.toplevel --no-link
 ```
 
-## Passos de Implementação
+No host, os serviços podem ser observados com:
 
-### Fase 1: Preparação
-1. [ ] Criar arquivo de segredo `secrets/kanidmTraefikSecret.age`
-2. [ ] Garantir que ambos módulos estão incluídos na configuração do sistema
-3. [ ] Verificar se hostname é `galactica` (condicional dos módulos)
-
-### Fase 2: Provisionamento Inicial
-1. [ ] Aplicar configuração NixOS (`sudo nixos-rebuild switch`)
-2. [ ] Aguardar Kanidm iniciar e ser provisionado
-3. [ ] Extrair client secret do OAuth2
-4. [ ] Criar segredo age com o client secret
-5. [ ] Rebuild para injetar o segredo no Traefik
-
-### Fase 3: Validação
-1. [ ] Acessar `https://iam.wcbrpar.com` - deve mostrar login do Kanidm
-2. [ ] Acessar `https://traefik.wcbrpar.com` - deve redirecionar para login
-3. [ ] Logar com usuário `wjjunyor` - deve acessar dashboard
-4. [ ] Verificar logs do Traefik para debug se necessário
-
-## Troubleshooting
-
-### Problema: Erro "Client authentication failed"
-**Causa**: Client secret incorreto ou não injetado
-**Solução**: 
 ```bash
-# Verificar se segredo existe
-sudo cat /run/secrets.d/kanidm-traefik-secret
-
-# Verificar variável de ambiente no processo Traefik
-sudo systemctl status traefik
+systemctl status traefik
+systemctl status kanidm
+journalctl -u traefik -f
+journalctl -u kanidm -f
 ```
 
-### Problema: Redirect loop
-**Causa**: Callback URL incorreta no cliente OAuth2
-**Solução**: Verificar se `redirect_uris` no Kanidm corresponde a `https://traefik.wcbrpar.com/oauth2/callback`
+Se o login concluir, mas houver recusa de acesso, confirme que a claim `groups` recebida pelo middleware contém uma das entradas aceitas e que a configuração do cliente Kanidm ainda fornece o escopo `groups`. Para problemas de callback, compare os URI de origem registrados em `modules/reverse-proxy/default.nix` com `OauthCallbackPath` no middleware. Para falhas no certificado ACME, valide DNS, credenciais Cloudflare e logs do Traefik sem imprimir o conteúdo de secrets.
 
-### Problema: "Access denied - Group membership check failed"
-**Causa**: Usuário não pertence ao grupo `traefik_dashboard_access`
-**Solução**:
-```bash
-kanidm group list-members traefik_dashboard_access -D admin
-kanidm group add-members traefik_dashboard_access <username> -D admin
-```
-
-### Problema: Certificado TLS não é emitido
-**Causa**: API key do Cloudflare inválida ou DNS não propagado
-**Solução**:
-```bash
-# Verificar logs do Traefik
-sudo tail -f /var/log/traefik/traefik.log | grep -i acme
-
-# Testar resolução DNS
-dig iam.wcbrpar.com
-dig traefik.wcbrpar.com
-```
-
-## Próximos Passos (Futuras Aplicações)
-
-Para adicionar autenticação a outras aplicações:
-
-1. **Criar novo cliente OAuth2 no Kanidm**:
-```nix
-systems = {
-  oauth2 = {
-    "minha-aplicacao" = {
-      displayName = "Minha Aplicação";
-      origin = "https://app.wcbrpar.com";
-      public = false;
-      redirect_uris = [ "https://app.wcbrpar.com/oauth2/callback" ];
-      scope_maps = { ... };
-    };
-  };
-};
-```
-
-2. **Adicionar middleware específico no Traefik**:
-```nix
-middlewares = {
-  "oidc-minha-aplicacao" = {
-    plugin = {
-      "traefik-oidc-auth" = {
-        Provider = {
-          Url = "https://iam.wcbrpar.com/oauth2/openid/minha-aplicacao/.well-known/openid-configuration";
-          ClientId = "minha-aplicacao";
-        };
-        # ... configuração específica
-      };
-    };
-  };
-};
-```
-
-3. **Aplicar middleware ao router da aplicação**:
-```nix
-routers = {
-  minha-app = {
-    rule = "Host(`app.wcbrpar.com`)";
-    service = "minha-app-service";
-    middlewares = [ "oidc-minha-aplicacao" ];
-  };
-};
-```
+Não use comandos que exibam senhas, tokens ou secrets descriptografados como procedimento de troubleshooting. Os nomes dos serviços, opções e grupos neste guia refletem o código versionado e podem mudar junto com os módulos.
 
 ## Referências
 
-- [Documentação do Kanidm](https://kanidm.github.io/kanidm/stable/)
+- [Kanidm — documentação](https://kanidm.github.io/kanidm/stable/)
 - [Plugin traefik-oidc-auth](https://github.com/sevensolutions/traefik-oidc-auth)
-- [Traefik Middleware](https://doc.traefik.io/traefik/middlewares/http/overview/)
-- [OpenID Connect Specification](https://openid.net/specs/openid-connect-core-1_0.html)
+- [Traefik — middlewares HTTP](https://doc.traefik.io/traefik/middlewares/http/overview/)
+- [OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0.html)
