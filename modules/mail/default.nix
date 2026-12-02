@@ -98,6 +98,9 @@ in
         aliases = [ "postmaster@wcbrpar.com" "admin@wcbrpar.com" "abuse@wcbrpar.com" "dev-ops@wcbrpar.com" "cloud@wcbrpar.com" ];
         catchAll = [ "wcbrpar.com" "redcom.digital" "walcor.com.br" "wqueiroz.adv.br" ]; 
       };
+      "carolina@wcbrpar.com" = {
+        hashedPasswordFile = config.age.secrets.mail-carolina-password.path;
+      };
     };
 
     # Integração LDAP (Dovecot + Postfix) — formato Kanidm
@@ -258,6 +261,12 @@ in
     };
     mail-walter-password = {
       file = ../../secrets/mailWalterPassword.age;
+      owner = "root";
+      group = "root";
+      mode = "440";
+    };
+    mail-carolina-password = {
+      file = ../../secrets/mailCarolinaPassword.age;
       owner = "root";
       group = "root";
       mode = "440";

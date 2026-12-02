@@ -208,9 +208,6 @@
           # Módulos base / infraestrutura / sequencias
           base-sequence-option
           # bus-alt-connection
-          dbfilter-from-header
-          module-auto-update
-          sequence-python
           account-sequence-option
 
           # Módulos Contabilidade e pagamento (account-payment) 
@@ -334,6 +331,15 @@
           sale-portal-debranding
           website-debranding
 
+          # Module OCA/ServerTools 
+          base-fontawesome
+          base-fontawesome-web-editor
+          base-technical-user
+          dbfilter-from-header
+          module-auto-update
+          module-change-auto-install
+          sequence-python
+
           # Module Server OCA/Server-UX
           date-range
 
@@ -349,8 +355,6 @@
           uom-alias
 
           # Outros módulos (diversos)
-          base-fontawesome
-          base-fontawesome-web-editor
           base-name-search-improved
           partner-statement
           base-location
