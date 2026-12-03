@@ -6,15 +6,16 @@
   services.kanidm.provision = lib.mkIf (hostName == "galactica") {
     groups = {
       "web-users" = { };
-      "WQA-users" = { };
+      "wqa-users" = { };
     };
 
     persons = {
       otavio = {
         displayName = "Otávio Augusto da Silva Ribeiro de Queiroz";
         mailAddresses = [ "otavio@wqueiroz.adv.br" ];
-        groups = [ "users" "web-users" "WQA-users" ];
+        groups = [ "users" "web-users" "wqa-users" ];
       };
     };
-
   };
+
+}

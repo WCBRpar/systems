@@ -118,12 +118,13 @@ in
         username = "spn";
         uuid = "uuid";
         mail = "mail";
-        password = null;
+        # password = null;
+        password = "userPassword";
       };
 
       dovecot = {
-        userFilter = "(&(objectClass=account)(mail=%u))";
-        passFilter = "(&(objectClass=account)(mail=%u))";
+        userFilter = "(&(|(objectClass=account)(objectClass=service_account))(mail=%u))";
+        passFilter = "(&(|(objectClass=account)(objectClass=service_account))(mail=%u))";
       };
       postfix = {
         filter = "(&(objectClass=account)(mail=%s))";

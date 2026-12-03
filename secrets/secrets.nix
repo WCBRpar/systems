@@ -26,10 +26,13 @@ in
   "cloudflareApiKey.age".publicKeys = all;
   "deepseekApiKey.age".publicKeys = all;
   "grafanaSecurityKey.age".publicKeys = all;
-  "odooDatabaseKey.age".publicKeys = all;
   "openrouterApiKey.age".publicKeys = all;
   "ssh-key.age".publicKeys = admins;
   "telegramBotKey.age".publicKeys = all;
+  
+  # Secrets do módulo Odoo
+  "odooDatabaseKey.age".publicKeys = all;
+  "odooMailServiceToken.age".publicKeys = all;
 
   # Secrets do Módulo Kanidm 
   "kanidmIdmAdminPassword.age".publicKeys = all;

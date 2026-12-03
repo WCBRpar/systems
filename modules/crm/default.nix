@@ -4,6 +4,26 @@
 
   # imports = [ ./patches.nix ];
   
+  age.secrets = {
+
+    # Token do Odoo mail service account
+    odoo-mail-service-token = {
+      file = ../../secrets/odooMailServiceToken.age;
+      mode = "640";
+      owner = "odoo";
+      group = "odoo";
+    };
+
+    #  Pasword do Kanidm do mail-sender
+    # kanidm-mail-sender-password = {
+    #   file = ../../secrets/kanidmMailSenderPassword.age;
+    #   mode = "600";
+    #   owner = "kanidm";
+    #   group = "kanidm";
+    # };
+ 
+  };
+
   services = {
     traefik = lib.mkIf (config.networking.hostName == "galactica") {
       dynamicConfigOptions = {
