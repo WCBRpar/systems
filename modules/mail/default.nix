@@ -101,6 +101,7 @@ in
       "carolina@wcbrpar.com" = {
         hashedPasswordFile = config.age.secrets.mail-carolina-password.path;
         aliases = [ "carolina@walcor.com.br" "carolina@redcom.digital" ];
+        catchAll = [ "redcom.digital" "walcor.com.br" ]; 
       };
     };
 
@@ -118,8 +119,8 @@ in
         username = "spn";
         uuid = "uuid";
         mail = "mail";
-        # password = null;
-        password = "userPassword";
+        password = null;
+        # password = "userPassword";
       };
 
       dovecot = {

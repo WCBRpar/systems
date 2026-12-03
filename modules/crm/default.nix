@@ -1,5 +1,27 @@
 { config, lib, pkgs, hostName, ... }:
 
+let
+  # 1. Baixa o script do Odoo durante o build do NixOS (imutável e seguro)
+  odooMailgateScript = pkgs.fetchurl {
+    url = "https://wcbrpar.com/mail/static/scripts/odoo-mailgate.py";
+    sha256 = "sha256-35byM0eJSqEYFMdS4RBMttaDM58izCQOiTqwqW74V9g="; 
+  };
+
+  # 2. Cria um wrapper shell que chama o script com os parâmetros corretos
+  mailgateWrapper = pkgs.writeShellScript "odoo-mailgate-wrapper" ''
+    #!/bin/sh
+
+    SECRET=$(cat ${config.age.secrets.odoo-mail-service-token.path})
+    
+    exec ${pkgs.python3}/bin/python3 ${odooMailgateScript} \
+      --host=192.168.13.20 \
+      --port=8069 \
+      -u 8 \
+      -p "$SECRET" \
+      -d oddb-wcbrpar
+  '';
+in
+
 {
 
   # imports = [ ./patches.nix ];
@@ -10,8 +32,8 @@
     odoo-mail-service-token = {
       file = ../../secrets/odooMailServiceToken.age;
       mode = "640";
-      owner = "odoo";
-      group = "odoo";
+      owner = "root";
+      group = "root";
     };
 
     #  Pasword do Kanidm do mail-sender
@@ -179,6 +201,14 @@
         };
       };
     };
+
+    # Cria Alias no PostFix para que o odoo possa receber e-mails
+    postfix.virtual = lib.mkIf (config.networking.hostName == "galactica") ''
+      odoo-inbound@wcbrpar.com      |${mailgateWrapper}
+      odoo-inbound@redcom.digital   |${mailgateWrapper}
+      odoo-inbound@walcor.com.br    |${mailgateWrapper}
+      odoo-inbound@wqueiroz.adv.br  |${mailgateWrapper}
+    '';
 
     odoo = lib.mkIf (config.networking.hostName == "pegasus") {
       enable = true;
